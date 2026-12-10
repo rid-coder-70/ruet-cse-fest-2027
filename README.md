@@ -2,6 +2,10 @@
 
 **RUET CSE Fest 2K27 AI Hackathon — Mission 01 (Online Preliminary)**
 
+- **Live Base URL:** https://ruet-cse-fest-2027-production.up.railway.app
+- **Health Check:** https://ruet-cse-fest-2027-production.up.railway.app/health
+- **Decision Endpoint:** `POST https://ruet-cse-fest-2027-production.up.railway.app/decide`
+
 A high-security, ultra-fast (`< 8s` SLA, `~1–5 ms` normal latency) **Node.js (Fastify)** REST API that compiles spoken-English fraud rules into pure JSON ASTs, maintains an isolated single-threaded in-memory banking ledger, and handles out-of-order waves, duplicates, and rush-hour concurrency.
 
 ---
