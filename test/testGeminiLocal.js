@@ -22,3 +22,4 @@ const res = await compileRuleset({
 const ms = (performance.now() - start).toFixed(1);
 console.log(`Elapsed: ${ms}ms`);
 console.log(JSON.stringify(res, null, 2));
+
