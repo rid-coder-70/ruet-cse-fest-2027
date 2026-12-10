@@ -13,36 +13,51 @@ function extractJsonObject(rawText) {
 }
 
 async function callGemini(systemPrompt, userPayload, timeoutMs) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const configured = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim().replace(/^models\//, '');
+  const candidateModels = [...new Set([configured, 'gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'])];
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      signal: controller.signal,
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [{ role: 'user', parts: [{ text: userPayload }] }],
-        generationConfig: {
-          temperature: 0,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
-    if (!res.ok) {
-      throw new Error(`Gemini HTTP ${res.status}`);
+  let lastErr = new Error('No Gemini models available');
+  const deadline = Date.now() + timeoutMs;
+
+  for (const model of candidateModels) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 200) break;
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), remaining);
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: userPayload }] }],
+          generationConfig: {
+            temperature: 0,
+            responseMimeType: 'application/json',
+          },
+        }),
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        lastErr = new Error(`Gemini HTTP ${res.status} (${model}): ${errBody.slice(0, 160)}`);
+        if (res.status === 404 || res.status === 429 || res.status === 503) {
+          continue; // Try next fallback model
+        }
+        throw lastErr;
+      }
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!text) throw new Error('Empty Gemini response');
+      return extractJsonObject(text);
+    } finally {
+      clearTimeout(timer);
     }
-    const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new Error('Empty Gemini response');
-    return extractJsonObject(text);
-  } finally {
-    clearTimeout(timer);
   }
+  throw lastErr;
 }
 
 async function callOpenAICompatible(systemPrompt, userPayload, timeoutMs) {
@@ -292,7 +307,8 @@ export async function compileRuleset(rawRuleset) {
     let llmResult = null;
     try {
       llmResult = await compileWithLLM(uncached);
-    } catch {
+    } catch (err) {
+      console.warn('[RuleCompiler] LLM compile failed, trying deterministic fallback:', err.message);
       llmResult = null;
     }
 

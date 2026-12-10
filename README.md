@@ -37,7 +37,7 @@ The rule compiler uses a **2-Tier Hybrid Architecture**:
    HOST=0.0.0.0
    LLM_PROVIDER=gemini
    GEMINI_API_KEY=AIzaSyYourRealKeyHere
-   GEMINI_MODEL=gemini-2.5-flash
+   GEMINI_MODEL=gemini-3.5-flash-lite
    COMPILER_TIMEOUT_MS=5500
    ```
    *(Optional: You can also use OpenAI or Groq by setting `LLM_PROVIDER=openai`, `OPENAI_API_KEY=...`, `OPENAI_BASE_URL=...`, `OPENAI_MODEL=...`.)*
@@ -110,7 +110,7 @@ curl.exe -i -X POST http://localhost:3000/decide -H "Content-Type: application/j
 ## 4. Deployment Checklist (48-Hour Evaluation Window)
 
 - Deploy as a **single Node.js process** (`node src/index.js`, **1 instance / 1 worker only** so in-memory session state is never split across processes).
-- Set `GEMINI_API_KEY`, `LLM_PROVIDER=gemini`, `GEMINI_MODEL=gemini-2.5-flash`, `COMPILER_TIMEOUT_MS=5500` in your hosting provider's environment variables (Render, Railway, Fly.io, or VPS).
+- Set `GEMINI_API_KEY`, `LLM_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `COMPILER_TIMEOUT_MS=5500` in your hosting provider's environment variables (Render, Railway, Fly.io, or VPS).
 - Verify your public HTTPS URL returns `200 {"status":"ok"}` on `GET https://<your-domain>/health` before the 10:00 PM lock.
 - Keep the service online continuously until **12 December, 10:00 PM BST**.
 
