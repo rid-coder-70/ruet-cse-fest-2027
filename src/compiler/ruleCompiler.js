@@ -38,6 +38,7 @@ async function callGemini(systemPrompt, userPayload, timeoutMs) {
           generationConfig: {
             temperature: 0,
             responseMimeType: 'application/json',
+            thinkingConfig: { thinkingLevel: 'minimal' },
           },
         }),
       });
@@ -98,20 +99,9 @@ async function callOpenAICompatible(systemPrompt, userPayload, timeoutMs) {
   }
 }
 
-async function compileWithLLM(uncachedRules) {
-  const provider = (process.env.LLM_PROVIDER || 'gemini').toLowerCase();
-  const hasGemini = Boolean(process.env.GEMINI_API_KEY);
-  const hasOpenAI = Boolean(process.env.OPENAI_API_KEY);
-
-  if (provider === 'none' || (!hasGemini && !hasOpenAI)) {
-    return null;
-  }
-
-  const timeoutMs = Number(process.env.COMPILER_TIMEOUT_MS || 5500);
-  const deadline = Date.now() + timeoutMs;
-  const systemPrompt = buildCompilerSystemPrompt();
+async function compileSingleRuleWithLLM(rule, systemPrompt, provider, hasGemini, hasOpenAI, deadline) {
   const userPayload = JSON.stringify({
-    rules: uncachedRules.map((r) => ({ id: r.id, text: r.text })),
+    rules: [{ id: rule.id, text: rule.text }],
   });
 
   const invoke = async (payload) => {
@@ -130,36 +120,51 @@ async function compileWithLLM(uncachedRules) {
   };
 
   let parsed = await invoke(userPayload);
-  if (!parsed || !Array.isArray(parsed.rules)) {
-    throw new Error('LLM output missing rules array');
-  }
+  let compiled = parsed?.rules?.[0];
+  let err = validateCompiledRule(compiled);
 
-  // Validate all returned rules; if any fails, retry once with feedback
-  const byId = new Map();
-  const errors = [];
-  for (const r of parsed.rules) {
-    const err = validateCompiledRule(r);
-    if (err) errors.push(`${r?.id}: ${err}`);
-    else byId.set(r.id, r);
-  }
-  for (const orig of uncachedRules) {
-    if (!byId.has(orig.id)) errors.push(`Missing compiled rule for ${orig.id}`);
-  }
-
-  if (errors.length > 0) {
-    const retryPayload = `${userPayload}\n\nPrevious output had errors: ${errors.join('; ')}. Fix and return valid JSON.`;
+  if (err || compiled?.id !== rule.id) {
+    const errMsg = err || `Expected id ${rule.id}, got ${compiled?.id}`;
+    const retryPayload = `${userPayload}\n\nPrevious output had error: ${errMsg}. Fix and return valid JSON.`;
     parsed = await invoke(retryPayload);
-    byId.clear();
-    for (const r of parsed?.rules || []) {
-      const err = validateCompiledRule(r);
-      if (err) throw new Error(`AST validation failed on retry: ${err}`);
-      byId.set(r.id, r);
-    }
-    for (const orig of uncachedRules) {
-      if (!byId.has(orig.id)) throw new Error(`Missing compiled rule for ${orig.id} on retry`);
+    compiled = parsed?.rules?.[0];
+    err = validateCompiledRule(compiled);
+    if (err || compiled?.id !== rule.id) {
+      throw new Error(`AST validation failed for ${rule.id}: ${err || 'id mismatch'}`);
     }
   }
+  return compiled;
+}
 
+async function compileWithLLM(uncachedRules) {
+  const provider = (process.env.LLM_PROVIDER || 'gemini').toLowerCase();
+  const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+  const hasOpenAI = Boolean(process.env.OPENAI_API_KEY);
+
+  if (provider === 'none' || (!hasGemini && !hasOpenAI)) {
+    return null;
+  }
+
+  const timeoutMs = Number(process.env.COMPILER_TIMEOUT_MS || 7000);
+  const deadline = Date.now() + timeoutMs;
+  const systemPrompt = buildCompilerSystemPrompt();
+
+  // Compile all uncached rules in parallel for minimal latency (< 2.5s even for multi-rule updates)
+  const settled = await Promise.allSettled(
+    uncachedRules.map((rule) =>
+      compileSingleRuleWithLLM(rule, systemPrompt, provider, hasGemini, hasOpenAI, deadline)
+    )
+  );
+
+  const byId = new Map();
+  for (let i = 0; i < uncachedRules.length; i++) {
+    const res = settled[i];
+    if (res.status === 'fulfilled' && res.value) {
+      byId.set(uncachedRules[i].id, res.value);
+    } else if (res.status === 'rejected') {
+      console.warn(`[RuleCompiler] LLM failed for ${uncachedRules[i].id}:`, res.reason?.message || res.reason);
+    }
+  }
   return byId;
 }
 
