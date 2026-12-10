@@ -8,7 +8,9 @@
     "start": "node src/index.js",
     "test:night0": "node test/replayNight0.js",
     "test:edge": "node test/edgeCases.test.js",
-    "test": "node test/replayNight0.js && node test/edgeCases.test.js"
+    "test:hidden": "node test/hiddenCases.test.js",
+    "test:live": "node test/verifyLive.js",
+    "test": "node test/replayNight0.js && node test/edgeCases.test.js && node test/hiddenCases.test.js"
   },
   "dependencies": {
     "@fastify/helmet": "^13.0.1",
