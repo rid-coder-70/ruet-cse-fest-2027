@@ -1,0 +1,19 @@
+{
+  "name": "night-watch-engine",
+  "version": "1.0.0",
+  "description": "Night Watch Real-Time Fraud Rule Engine & Banking Ledger API",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test:night0": "node test/replayNight0.js",
+    "test:edge": "node test/edgeCases.test.js",
+    "test": "node test/replayNight0.js && node test/edgeCases.test.js"
+  },
+  "dependencies": {
+    "@fastify/helmet": "^13.0.1",
+    "dotenv": "^16.4.7",
+    "fastify": "^5.2.1"
+  }
+}
+
